@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f7f7f5;
+  --panel: #ffffff;
+  --ink: #14201b;
+  --muted: #6b7280;
+  --line: #e6e6e1;
+  --forest: #0f3d2e;
+  --mint: #34c38f;
+  --shadow: 0 10px 30px rgba(15, 61, 46, 0.06);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-forest: var(--forest);
+  --color-mint: var(--mint);
+  --font-sans: var(--font-inter);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+button, input { font: inherit; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.btn-forest {
+  background: var(--forest);
+  color: white;
+  border-radius: 999px;
+  font-weight: 550;
+}
+
+.btn-black {
+  background: #111111;
+  color: white;
+  border-radius: 999px;
+  font-weight: 550;
+}
+
+.btn-soft {
+  background: #f3f3f1;
+  color: #111111;
+  border-radius: 999px;
+  font-weight: 550;
+}
+
+.mint-card {
+  background: #34c38f;
+  color: white;
+  border-radius: 22px;
+}
+
+input[type="checkbox"] { accent-color: #0f3d2e; }
+
+.wallet-adapter-button {
+  background: transparent !important;
+  color: var(--forest) !important;
+  font-family: inherit !important;
+  height: auto !important;
+  padding: 0 !important;
+}
