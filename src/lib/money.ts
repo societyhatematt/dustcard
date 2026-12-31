@@ -37,3 +37,22 @@ export function isDust(usd: number | null, hasRoute: boolean): boolean {
   if (usd === null) return true;
   return usd > 0 && usd < 5;
 }
+
+export function firstCardTotal(topupUsd: number, feePercent: number, issueUsd = 20.1): {
+  issueUsd: number;
+  topupUsd: number;
+  feeUsd: number;
+  totalUsd: number;
+} {
+  const fee = topupCharge(topupUsd, feePercent);
+  return {
+    issueUsd: roundUsd(issueUsd),
+    topupUsd: fee.amountUsd,
+    feeUsd: fee.feeUsd,
+    totalUsd: roundUsd(issueUsd + fee.chargedUsd),
+  };
+}
+
+export function jarReadyToLoad(jarUsd: number, thresholdUsd: number, minimumUsd: number): boolean {
+  return roundUsd(jarUsd) >= Math.max(thresholdUsd, minimumUsd);
+}

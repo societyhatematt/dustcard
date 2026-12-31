@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     await addActivity(
       wallet,
       "purchase",
-      "Apple Pay",
+      "Card purchase",
       event.data?.description ?? "Card purchase",
       amount,
       null,

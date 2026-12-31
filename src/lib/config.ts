@@ -3,9 +3,15 @@ export const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280;
 export const DUST_USD_MAX = 5;
-export const JAR_THRESHOLD_USD = 50;
+/** One sweep quotes and swaps at most this many tokens. A larger selection waits for the next sweep. */
+export const SWEEP_TOKEN_CAP = 12;
+/** Jar loads the card at Vibed's first top-up minimum, so the jar never holds a load the card cannot take. */
+export const JAR_THRESHOLD_USD = 10;
 export const FIRST_TOPUP_MIN_USD = 10;
 export const LATER_TOPUP_MIN_USD = 9;
+/** Published Vibed card-issue price used in this build. GET /api/v1/pricing is the live price. */
+export const CARD_ISSUE_USD = 20.1;
+export const CLOSE_ACCOUNT_BATCH = 8;
 export const DEFAULT_SLIPPAGE_BPS = 50;
 export const MAX_SLIPPAGE_BPS = 100;
 export const DEMO_WALLET = "7xKpDustCardDemo1111111111111119fQ2";

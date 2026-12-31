@@ -10,7 +10,7 @@ import {
 } from "./config";
 import { sql } from "./db";
 import { DEMO_ACTIVITY } from "./demo";
-import { roundUsd, topupCharge } from "./money";
+import { jarReadyToLoad, roundUsd, topupCharge } from "./money";
 import { getVibed } from "./vibed/client";
 
 export type UserRow = {
@@ -74,7 +74,7 @@ async function seedDemo(wallet: string): Promise<void> {
      on conflict (id) do nothing`,
     [cardId, wallet, wallet],
   );
-  await sql("update users set jar_usd = 14.20, auto_sweep = true, card_ready_seen = false, promo_dismissed = false where wallet = $1", [wallet]);
+  await sql("update users set jar_usd = 0, auto_sweep = true, card_ready_seen = false, promo_dismissed = false where wallet = $1", [wallet]);
   for (const item of DEMO_ACTIVITY) {
     await addActivity(wallet, item.kind, item.title, item.detail, item.amountUsd, item.amountSol);
   }
@@ -189,6 +189,33 @@ export async function resetDemo(wallet: string): Promise<void> {
   await ensureUser(wallet, true);
 }
 
+export async function claimSignatures(wallet: string, signatures: string[]): Promise<void> {
+  const claimed: string[] = [];
+  try {
+    for (const signature of signatures) {
+      await sql("insert into used_signatures (signature, wallet) values ($1, $2)", [signature, wallet]);
+      claimed.push(signature);
+    }
+  } catch {
+    await releaseSignatures(claimed);
+    throw new Error("That sweep signature was already recorded.");
+  }
+}
+
+export async function releaseSignatures(signatures: string[]): Promise<void> {
+  for (const signature of signatures) {
+    await sql("delete from used_signatures where signature = $1", [signature]);
+  }
+}
+
+export async function demoRentAlreadyCredited(wallet: string): Promise<boolean> {
+  const rows = await sql<{ id: string }>(
+    "select id from activity where wallet = $1 and kind = 'rent' limit 1",
+    [wallet],
+  );
+  return rows.length > 0;
+}
+
 export async function markDemoSwept(wallet: string, mints: string[]): Promise<void> {
   for (const mint of mints) {
     await sql(
@@ -222,9 +249,8 @@ export async function recordSweep(input: {
   let cardReady = false;
   const card = await getCard(input.wallet);
   const min = card?.first_topup_done ? LATER_TOPUP_MIN_USD : FIRST_TOPUP_MIN_USD;
-  const threshold = Math.max(JAR_THRESHOLD_USD, min);
 
-  if (user.auto_sweep && jar >= threshold) {
+  if (user.auto_sweep && jarReadyToLoad(jar, JAR_THRESHOLD_USD, min)) {
     const load = roundUsd(jar);
     const result = await loadCard(input.wallet, load, input.demo);
     toppedUp = result.amountUsd;

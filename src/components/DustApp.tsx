@@ -6,6 +6,8 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { Connection, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { DustMark, DustWordmark } from "./Logo";
+import { VirtualCard } from "./VirtualCard";
+import { SWEEP_TOKEN_CAP } from "@/lib/config";
 import { formatSol, formatUsd, shortWallet } from "@/lib/money";
 
 type View = "dashboard" | "scan" | "card" | "jar" | "leaderboard" | "settings" | "activity" | "ready";
@@ -113,7 +115,7 @@ export function DustApp() {
     try {
       const result = await api<ScanResult>("/api/scan");
       setScan(result);
-      setSelected(result.tokens.filter((token) => token.dust && !token.dead && !token.empty).map((token) => token.mint));
+      setSelected(result.tokens.filter((token) => token.dust && !token.dead && !token.empty).map((token) => token.mint).slice(0, SWEEP_TOKEN_CAP));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed");
     } finally {
@@ -167,7 +169,7 @@ export function DustApp() {
     () => (scan?.tokens ?? []).filter((token) => token.dust && !token.empty),
     [scan],
   );
-  const selectedTokens = dustTokens.filter((token) => selected.includes(token.mint));
+  const selectedTokens = dustTokens.filter((token) => selected.includes(token.mint)).slice(0, SWEEP_TOKEN_CAP);
   const selectedUsd = selectedTokens.reduce((sum, token) => sum + (token.usd ?? 0), 0);
 
   async function startDemo() {
@@ -241,22 +243,21 @@ export function DustApp() {
           const signed = await wallet.signTransaction!(tx);
           const sig = await connection.sendRawTransaction(signed.serialize());
           signatures.push(sig);
+          await connection.confirmTransaction(sig, "confirmed");
         }
         usd = okQuotes.reduce((sum, quote) => sum + Number(quote.outAmount ?? 0) / 1_000_000, 0) || selectedUsd;
       } else {
         await new Promise((resolve) => setTimeout(resolve, 1400));
         usd = selectedTokens.filter((token) => !token.dead).reduce((sum, token) => sum + (token.usd ?? 0), 0);
       }
-      const result = await api<{ cardReady: boolean; jarUsd: number; toppedUp: number }>("/api/sweep", {
+      const result = await api<{ cardReady: boolean; jarUsd: number; toppedUp: number; usd: number }>("/api/sweep", {
         method: "POST",
         body: JSON.stringify({
-          tokenCount: Math.max(1, okQuotes.length || selectedTokens.filter((token) => !token.dead).length),
-          usd: Math.max(0.01, usd),
-          rentSol: scan?.rentSol ?? 0,
           signatures,
           mints: selectedTokens.filter((token) => !token.dead).map((token) => token.mint),
         }),
       });
+      usd = result.usd;
       if (skipped.length) setError(`${skipped.length} token${skipped.length === 1 ? "" : "s"} had no route and ${skipped.length === 1 ? "was" : "were"} skipped.`);
       setNotice(
         result.toppedUp > 0
@@ -289,38 +290,6 @@ export function DustApp() {
       .catch(() => undefined);
   }, [view, state]);
 
-  if (state && view === "ready" && state.card) {
-    return (
-      <div className="min-h-screen bg-white text-[#14201b]">
-        <CardReady
-          last4={state.card.last4}
-          network={state.card.network}
-          onBack={() => setView("dashboard")}
-          onView={() => { api("/api/settings", { method: "POST", body: JSON.stringify({ cardReadySeen: true }) }); openCard(); }}
-          onWallet={() => setSheet("wallet")}
-        />
-        {sheet === "wallet" && (
-          <Modal onClose={() => setSheet(null)}>
-            <h2 className="text-2xl font-semibold">Add to wallet</h2>
-            <p className="mt-2 text-sm text-[#6b7280]">
-              {state.mode === "mock"
-                ? "Mock mode cannot open a real Apple Pay or Google Pay link. With a Vibed key, this button asks the Cards API for a fresh wallet link."
-                : "A fresh wallet link is requested from Vibed when you continue."}
-            </p>
-            <button className="btn-black mt-5 w-full py-3" onClick={async () => {
-              const result = await api<{ status: string; wallet_link?: string }>("/api/card", { method: "POST", body: JSON.stringify({ action: "wallet" }) });
-              if (result.wallet_link) window.open(result.wallet_link, "_blank", "noopener,noreferrer");
-              else setError("Add the virtual card by hand in Apple Wallet or Google Wallet using the revealed details.");
-              setSheet(null);
-            }}>
-              Continue
-            </button>
-          </Modal>
-        )}
-      </div>
-    );
-  }
-
   if (!state) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f7f7f5] px-6">
@@ -340,9 +309,23 @@ export function DustApp() {
 
   const cardBalance = state.card?.balanceUsd ?? 0;
 
+  const ready = view === "ready" && Boolean(state.card);
+
   return (
     <div className="min-h-screen bg-[#f7f7f5] text-[#14201b]">
-      <div className="mx-auto flex min-h-screen max-w-[1440px]">
+      {ready && state.card && (
+        <div className="md:hidden">
+          <CardReady
+            last4={state.card.last4}
+            network={state.card.network}
+            demo={state.demo}
+            onBack={() => setView("dashboard")}
+            onView={() => { api("/api/settings", { method: "POST", body: JSON.stringify({ cardReadySeen: true }) }); openCard(); }}
+            onWallet={() => setSheet("wallet")}
+          />
+        </div>
+      )}
+      <div className={`mx-auto min-h-screen max-w-[1440px] ${ready ? "hidden md:flex" : "flex"}`}>
         <aside className="hidden w-[230px] shrink-0 flex-col border-r border-[#e6e6e1] bg-white px-4 py-6 md:flex">
           <div className="px-2"><DustWordmark /></div>
           <nav className="mt-8 flex flex-1 flex-col gap-1">
@@ -365,7 +348,7 @@ export function DustApp() {
         <main className="flex-1 px-4 pb-28 pt-5 md:px-6 md:pb-8">
           {state.demo && (
             <div className="mb-4 rounded-full border border-[#e6e6e1] bg-white px-4 py-2 text-sm text-[#6b7280]">
-              Demo mode uses sample dust. Vibed is {state.mode}. Load fee {state.feePercent}%.
+              Demo mode uses sample data. Vibed is {state.mode}. Apple Pay and Google Pay are not available in demo or mock. Load fee {state.feePercent}%.
             </div>
           )}
           {error && <div className="mb-4 rounded-xl bg-white px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -449,15 +432,28 @@ export function DustApp() {
               }}
             />
           )}
+
+          {ready && state.card && (
+            <CardReadyDesktop
+              last4={state.card.last4}
+              network={state.card.network}
+              balanceUsd={state.card.balanceUsd}
+              demo={state.demo}
+              onBack={() => setView("dashboard")}
+              onView={() => { api("/api/settings", { method: "POST", body: JSON.stringify({ cardReadySeen: true }) }); openCard(); }}
+              onWallet={() => setSheet("wallet")}
+              onSweep={() => setView("dashboard")}
+            />
+          )}
         </main>
 
-        <aside className="hidden w-[300px] shrink-0 px-4 py-6 lg:block">
+        <aside className={`hidden w-[300px] shrink-0 px-4 py-6 ${ready ? "" : "lg:block"}`}>
           <JarCard state={state} onToggle={async (autoSweep) => { await api("/api/settings", { method: "POST", body: JSON.stringify({ autoSweep }) }); await refresh(); }} />
           <div className="mt-4"><ActivityList activity={state.activity} compact /></div>
         </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(440px,calc(100%-24px))] items-center gap-2 md:hidden">
+      <div className={`fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(440px,calc(100%-24px))] items-center gap-2 md:hidden ${ready ? "hidden" : ""}`}>
         <nav className="flex flex-1 items-center justify-between rounded-full border border-[#e6e6e1] bg-white px-3 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.08)]">
           {[
             ["dashboard", "Home"],
@@ -566,26 +562,27 @@ function Dashboard(props: {
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(240px,0.8fr)]">
-        <div className="mint-card p-6">
+        <VirtualCard className="p-6">
           <div className="flex items-start justify-between">
             <div>
-              <div className="text-2xl font-medium">DustCard</div>
-              <div className="text-xs tracking-[0.18em]">VIRTUAL</div>
+              <div className="text-2xl font-medium text-[#f4f8fc]">DustCard</div>
+              <div className="text-xs tracking-[0.18em] text-[#d5e4f2]">VIRTUAL</div>
             </div>
-            <DustMark color="#fff" />
+            <DustMark color="#e7f0f8" />
           </div>
-          <div className="mt-8 tracking-[0.18em]">•••• {props.state.card?.last4 ?? "····"}</div>
-          <div className="mt-6 text-sm">Balance</div>
-          <div className="text-4xl font-semibold">{formatUsd(props.cardBalance)}</div>
+          <div className="mt-8 tracking-[0.18em] text-[#f4f8fc]">•••• {props.state.card?.last4 ?? "····"}</div>
+          <div className="mt-6 text-sm text-[#d5e4f2]">{props.state.demo ? "Sample balance" : "Balance"}</div>
+          <div className="text-4xl font-semibold text-white">{formatUsd(props.cardBalance)}</div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button className="rounded-lg bg-white px-3 py-2 text-sm text-[#0f3d2e]" onClick={props.onCard}>Add to Apple Wallet</button>
-            <button className="rounded-lg bg-white px-3 py-2 text-sm text-[#0f3d2e]" onClick={props.onCard}>Add to Google Wallet</button>
+            <button className="rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]" onClick={props.onCard}>Add to Apple Wallet</button>
+            <button className="rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]" onClick={props.onCard}>Add to Google Wallet</button>
+            <p className="basis-full text-xs text-[#d5e4f2]">Apple Pay and Google Pay work on live Vibed cards. Demo and mock cannot add a card.</p>
           </div>
-        </div>
+        </VirtualCard>
         <div className="panel grid grid-cols-3 gap-3 p-5 lg:grid-cols-1">
-          <Stat label="Your dust" value={formatUsd(props.scan?.dustUsd ?? 0)} hint="in card money" />
-          <Stat label="Rent back" value={formatSol(props.scan?.rentSol ?? 0)} />
-          <Stat label="Tokens found" value={String(props.scan?.tokensFound ?? 0)} />
+          <Stat label="Your dust" value={formatUsd(props.scan?.dustUsd ?? 0)} hint={props.state.demo ? "sample data" : "in card money"} />
+          <Stat label="Rent back" value={formatSol(props.scan?.rentSol ?? 0)} hint={props.state.demo ? "sample data" : undefined} />
+          <Stat label="Tokens found" value={String(props.scan?.tokensFound ?? 0)} hint={props.state.demo ? "sample data" : undefined} />
         </div>
       </div>
 
@@ -616,7 +613,7 @@ function Dashboard(props: {
           })}
         </div>
         <button className="btn-forest mt-4 w-full py-3 disabled:opacity-40" disabled={props.selectedCount === 0} onClick={props.onSweep}>
-          {props.selectedCount === 0 ? "No tokens selected" : `Sweep ${props.selectedCount} token${props.selectedCount === 1 ? "" : "s"} to card`}
+          {props.selectedCount === 0 ? "No tokens selected" : `Sweep ${Math.min(props.selectedCount, SWEEP_TOKEN_CAP)} token${Math.min(props.selectedCount, SWEEP_TOKEN_CAP) === 1 ? "" : "s"} to card`}
         </button>
       </section>
     </div>
@@ -635,17 +632,17 @@ function CardScreen(props: {
   return (
     <section className="mx-auto max-w-xl">
       <h1 className="text-4xl font-semibold tracking-[-0.04em]">Cards</h1>
-      <div className="mint-card mt-6 p-6 shadow-[0_16px_40px_rgba(15,61,46,0.12)]">
+      <VirtualCard className="mt-6 p-6">
         <div className="flex items-start justify-between">
           <DustWordmark inverted />
-          <DustMark color="#fff" />
+          <DustMark color="#e7f0f8" />
         </div>
         <div className="mt-16 flex items-end justify-between">
-          <div className="text-lg tracking-[0.16em]">•••• {card?.last4 ?? "····"}</div>
-          <div className="text-sm">{card?.network ?? "VIRTUAL"}</div>
+          <div className="text-lg tracking-[0.16em] text-[#f4f8fc]">•••• {card?.last4 ?? "····"}</div>
+          <div className="text-sm text-[#d5e4f2]">{card?.network ?? "VIRTUAL"}</div>
         </div>
-        <div className="mt-3 text-sm opacity-90">{card?.frozen ? "Frozen" : formatUsd(card?.balanceUsd ?? 0)}</div>
-      </div>
+        <div className="mt-3 text-sm text-[#d5e4f2]">{card?.frozen ? "Frozen" : `${props.state.demo ? "Sample " : ""}${formatUsd(card?.balanceUsd ?? 0)}`}</div>
+      </VirtualCard>
       <div className="mt-6 grid grid-cols-4 gap-3 text-center text-xs text-[#4b5563]">
         {[
           ["reveal", "View"],
@@ -661,7 +658,7 @@ function CardScreen(props: {
       </div>
       <button className="mx-auto mt-5 block rounded-full bg-[#111] px-4 py-2 text-sm text-white" onClick={props.onWallet}>Add to Apple Wallet</button>
       {!props.state.user.promoDismissed && (
-        <div className="mt-5 flex items-start justify-between rounded-2xl bg-[#eef7f2] px-4 py-3 text-sm">
+        <div className="mt-5 flex items-start justify-between rounded-2xl bg-[#eef3f7] px-4 py-3 text-sm">
           {props.state.user.autoSweep ? (
             <p>Dust jar is {formatUsd(props.state.user.jarUsd)} of {formatUsd(props.state.jarThreshold)}. Auto-sweep loads the virtual card when the jar fills.</p>
           ) : (
@@ -691,7 +688,84 @@ function CardScreen(props: {
   );
 }
 
-function CardReady(props: { last4: string | null; network: string | null; onBack: () => void; onView: () => void; onWallet: () => void }) {
+function CardReadyDesktop(props: {
+  last4: string | null;
+  network: string | null;
+  balanceUsd: number;
+  demo: boolean;
+  onBack: () => void;
+  onView: () => void;
+  onWallet: () => void;
+  onSweep: () => void;
+}) {
+  async function share() {
+    const url = `${window.location.origin}/share`;
+    const text = "I turned my dead bags into card money with DustCard.";
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "DustCard", text, url });
+        return;
+      } catch {
+        // Fall through to copying the share link.
+      }
+    }
+    await navigator.clipboard?.writeText(url);
+  }
+  return (
+    <section className="grid min-h-[calc(100vh-8.5rem)] items-center gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:gap-14">
+      <VirtualCard className="aspect-[1.586] w-full max-w-[640px] rounded-[28px] p-8">
+        <div className="flex h-full flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="text-3xl font-medium text-[#f4f8fc]">DustCard</div>
+              <div className="mt-1 text-sm tracking-[0.18em] text-[#d5e4f2]">VIRTUAL</div>
+            </div>
+            <DustMark color="#e7f0f8" size={42} />
+          </div>
+          <div className="flex items-end justify-between gap-6">
+            <div>
+              <div className="text-2xl tracking-[0.18em] text-[#f4f8fc]">•••• {props.last4 ?? "····"}</div>
+              <div className="mt-3 text-sm text-[#d5e4f2]">{props.demo ? "Sample " : ""}{formatUsd(props.balanceUsd)}</div>
+            </div>
+            {props.network && <div className="text-sm tracking-[0.12em] text-[#d5e4f2]">{props.network}</div>}
+          </div>
+        </div>
+      </VirtualCard>
+      <div className="max-w-md">
+        <div className="flex items-center justify-between">
+          <button onClick={props.onBack} aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full text-[#111]">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M15 5 8 12l7 7" /></svg>
+          </button>
+          <button aria-label="Share" onClick={share} className="flex h-10 w-10 items-center justify-center rounded-full text-[#111]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 4v10" /><path d="m8 8 4-4 4 4" /><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>
+          </button>
+        </div>
+        <h1 className="mt-6 text-5xl font-semibold tracking-[-0.04em]">Your card is ready</h1>
+        <p className="mt-4 text-lg text-[#6b7280]">Start using your virtual card now. Apple Pay and Google Pay are available on live Vibed cards, not in demo or mock.</p>
+        <div className="mt-8 space-y-3">
+          <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
+          <button className="btn-soft w-full rounded-full py-3.5" onClick={props.onView}>View card</button>
+        </div>
+        <div className="mt-8">
+          <h2 className="text-sm font-medium text-[#0f3d2e]">Next steps</h2>
+          <ul className="mt-3 space-y-3 text-sm text-[#4b5563]">
+            <li>Apple Pay and Google Pay are available on live Vibed cards. Demo and mock cannot add a card.</li>
+            <li>
+              <button className="text-left text-[#0f3d2e]" onClick={props.onView}>View card</button>
+              {" "}to check the masked number, freeze it, or set a limit.
+            </li>
+            <li>
+              <button className="text-left text-[#0f3d2e]" onClick={props.onSweep}>Sweep more dust</button>
+              {" "}when you want to top the card up again.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CardReady(props: { last4: string | null; network: string | null; demo: boolean; onBack: () => void; onView: () => void; onWallet: () => void }) {
   async function share() {
     const url = `${window.location.origin}/share`;
     const text = "I turned my dead bags into card money with DustCard.";
@@ -716,20 +790,23 @@ function CardReady(props: { last4: string | null; network: string | null; onBack
         </button>
       </div>
       <h1 className="mt-6 text-4xl font-semibold tracking-[-0.04em]">Your card is ready</h1>
-      <p className="mt-3 text-[#6b7280]">Start using your virtual card now. Add it to your wallet for quick access.</p>
-      <div className="mx-auto mt-10 flex h-[340px] w-[210px] flex-col justify-between rounded-[22px] bg-[#34c38f] p-5 text-white shadow-[0_16px_40px_rgba(15,61,46,0.16)]">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="text-xl font-medium">DustCard</div>
-            <div className="text-xs tracking-[0.16em]">VIRTUAL</div>
+      <p className="mt-3 text-[#6b7280]">Start using your virtual card now. Apple Pay and Google Pay are available on live Vibed cards, not in demo or mock.</p>
+      <VirtualCard className="mx-auto mt-10 h-[340px] w-[210px] p-5">
+        <div className="flex h-full flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="text-xl font-medium text-[#f4f8fc]">DustCard</div>
+              <div className="text-xs tracking-[0.16em] text-[#d5e4f2]">VIRTUAL</div>
+            </div>
+            <DustMark color="#e7f0f8" size={28} />
           </div>
-          <DustMark color="#fff" size={28} />
+          <div>
+            <div className="tracking-[0.16em] text-[#f4f8fc]">•••• {props.last4 ?? "····"}</div>
+            {props.demo && <div className="mt-2 text-sm text-[#d5e4f2]">Sample card</div>}
+            {props.network && <div className="mt-2 text-sm text-[#d5e4f2]">{props.network}</div>}
+          </div>
         </div>
-        <div>
-          <div className="tracking-[0.16em]">•••• {props.last4 ?? "····"}</div>
-          {props.network && <div className="mt-2 text-sm">{props.network}</div>}
-        </div>
-      </div>
+      </VirtualCard>
       <div className="mt-auto space-y-3 pt-10 md:mt-10">
         <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
         <button className="btn-soft w-full rounded-full py-3.5" onClick={props.onView}>View card</button>
@@ -741,10 +818,10 @@ function CardReady(props: { last4: string | null; network: string | null; onBack
 function Sweeping({ count }: { count: number }) {
   return (
     <section className="panel mx-auto max-w-md p-8 text-center">
-      <div className="mint-card mx-auto h-40 w-64 p-5 text-left">
-        <div className="text-sm tracking-[0.16em]">VIRTUAL</div>
-        <div className="mt-10">DustCard</div>
-      </div>
+      <VirtualCard className="mx-auto h-40 w-64 p-5 text-left">
+        <div className="text-sm tracking-[0.16em] text-[#d5e4f2]">VIRTUAL</div>
+        <div className="mt-10 text-[#f4f8fc]">DustCard</div>
+      </VirtualCard>
       <h1 className="mt-6 text-3xl font-semibold">Sweeping</h1>
       <p className="mt-2 text-[#6b7280]">Swapping {count} tokens to USDC</p>
       <div className="mt-5 h-2 overflow-hidden rounded-full bg-[#ecece8]">

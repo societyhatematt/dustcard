@@ -49,7 +49,7 @@ export async function seedDemoCard(wallet: string, cardId: string): Promise<void
   state.transactions[cardId] = [
     {
       id: randomUUID(),
-      description: "Starbucks",
+      description: "Sample purchase, Corner market",
       amount_usd: -4.2,
       status: "success",
       decline_reason: null,

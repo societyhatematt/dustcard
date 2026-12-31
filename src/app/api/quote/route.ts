@@ -1,6 +1,8 @@
-import { DEFAULT_SLIPPAGE_BPS } from "@/lib/config";
+import { DEFAULT_SLIPPAGE_BPS, SWEEP_TOKEN_CAP } from "@/lib/config";
 import { fail, json, requireUser } from "@/lib/http";
 import { quoteToUsdc } from "@/lib/jupiter";
+import { demoQuote } from "@/lib/quote";
+import { scanWallet } from "@/lib/scan";
 
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -11,22 +13,18 @@ export async function POST(request: Request) {
   };
   const tokens = body.tokens ?? [];
   if (tokens.length === 0) return fail("Select at least one token.");
-  if (tokens.length > 12) return fail("Sweep at most 12 tokens at a time.");
+  if (tokens.length > SWEEP_TOKEN_CAP) return fail(`Sweep at most ${SWEEP_TOKEN_CAP} tokens at a time.`);
   const slippageBps = body.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
   const quotes = [];
+  const demoScan = user.demo ? await scanWallet(user.wallet, true) : null;
   for (const token of tokens) {
     if (user.demo) {
-      const usd = Number(token.usd ?? 0);
-      const out = Math.max(0, Math.round(usd * 1_000_000));
-      const min = Math.round(out * (1 - slippageBps / 10_000));
-      const dead = token.mint === "DEAD11111111111111111111111111111111111111";
+      const sample = demoScan?.tokens.find((row) => row.mint === token.mint);
+      const quoted = demoQuote({ mint: token.mint, usd: sample?.usd ?? 0, slippageBps });
       quotes.push({
         mint: token.mint,
         symbol: token.symbol,
-        ok: !dead,
-        reason: dead ? "No Jupiter route for this token." : undefined,
-        outAmount: String(out),
-        minOutAmount: String(min),
+        ...quoted,
         slippageBps,
         route: ["Demo"],
       });

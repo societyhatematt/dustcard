@@ -7,7 +7,6 @@
   --muted: #6b7280;
   --line: #e6e6e1;
   --forest: #0f3d2e;
-  --mint: #34c38f;
   --shadow: 0 10px 30px rgba(15, 61, 46, 0.06);
 }
 
@@ -18,7 +17,6 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-forest: var(--forest);
-  --color-mint: var(--mint);
   --font-sans: var(--font-inter);
 }
 
@@ -65,10 +63,67 @@ button, input { font: inherit; }
   font-weight: 550;
 }
 
-.mint-card {
-  background: #34c38f;
-  color: white;
+.virtual-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f4f8fc;
   border-radius: 22px;
+  border: 1px solid rgba(214, 230, 244, 0.4);
+  background:
+    radial-gradient(130% 26% at 50% 104%, #b9d0e6 0%, #6e93b8 22%, rgba(78, 116, 150, 0.55) 42%, rgba(14, 34, 53, 0) 70%),
+    linear-gradient(180deg, #0a1624 0%, #0b1b2c 26%, #0e2235 62%, #10283c 82%, #1c3d5a 100%);
+  box-shadow:
+    0 18px 40px rgba(10, 22, 36, 0.2),
+    0 2px 6px rgba(10, 22, 36, 0.08),
+    inset 0 1px 0 rgba(232, 241, 248, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 28px rgba(185, 208, 230, 0.06),
+    inset 0 -14px 26px rgba(185, 208, 230, 0.18);
+}
+
+.virtual-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(232, 241, 248, 0.08) 0%, rgba(232, 241, 248, 0.02) 16%, transparent 34%),
+    linear-gradient(118deg, rgba(232, 241, 248, 0.07) 0%, transparent 30%);
+}
+
+.virtual-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.34;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.35' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
+  background-size: 96px 96px;
+}
+
+.virtual-card-halftone {
+  position: absolute;
+  right: -8px;
+  bottom: -16px;
+  z-index: 1;
+  opacity: 0.13;
+  pointer-events: none;
+  mask-image: radial-gradient(circle, #000 0.8px, transparent 1.2px);
+  mask-size: 5px 5px;
+  -webkit-mask-image: radial-gradient(circle, #000 0.8px, transparent 1.2px);
+  -webkit-mask-size: 5px 5px;
+}
+
+.virtual-card-body {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 input[type="checkbox"] { accent-color: #0f3d2e; }

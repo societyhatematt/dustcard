@@ -1,4 +1,5 @@
 import { DEFAULT_SLIPPAGE_BPS, JUPITER_API, MAX_SLIPPAGE_BPS, USDC_MINT, jupiterHeaders } from "./config";
+import { jupiterQuoteFailed } from "./quote";
 
 export type PriceInfo = {
   usdPrice: number;
@@ -119,11 +120,12 @@ export async function quoteToUsdc(
     priceImpactPct?: string;
     routePlan?: { swapInfo?: { label?: string } }[];
   };
-  if (!res.ok || !body.outAmount) {
+  const failed = jupiterQuoteFailed(res.ok, body.outAmount, body.error);
+  if (failed) {
     return {
       mint,
       ok: false,
-      reason: body.error || "No Jupiter route for this token.",
+      reason: failed,
       slippageBps: slip,
     };
   }

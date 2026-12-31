@@ -4,6 +4,8 @@
 
 **Turn wallet dust into card money.**
 
+Live app: not published yet. The public URL will be added here after the Grok Build publish is confirmed.
+
 Hackathon: https://vibed.cards/hackathon
 
 Submissions close 7 January 2027, end of day UTC.
@@ -22,12 +24,16 @@ a `VIBED_API_KEY` is set. The demo wallet is sample data. It does not
 sign a Solana transaction and it does not move funds.
 
 The current look is an off-white fintech page, `#F7F7F5`, with forest
-text and buttons, `#0F3D2E`, and a mint virtual card, `#34C38F`. Type is
-Inter. There are no gradients. Desktop uses a left sidebar: Dashboard,
-Scan, Card, Dust jar, Leaderboard and Settings. Mobile uses a floating
-Home, Card, Dust and Activity bar, plus a separate round Sweep button.
-After the first card load, the app shows **Your card is ready**, with a
-vertical mint card, Add to Apple Wallet and View card.
+text and buttons, `#0F3D2E`. The virtual card is midnight navy, `#0A1624`
+at the top and `#0E2235` through the middle, with a soft icy steel-blue
+glow along the bottom edge, a fine grain, and a light glassy sheen. Type
+is Inter. Desktop uses a left sidebar:
+Dashboard, Scan, Card, Dust jar, Leaderboard and Settings. Mobile uses a
+floating Home, Card, Dust and Activity bar, plus a separate round Sweep
+button. After the first card load, the app shows **Your card is ready**.
+Desktop lays that screen out wide inside the app shell, with a landscape
+card beside the title, Add to Apple Wallet and View card. Mobile keeps
+the vertical card and stacked buttons.
 
 ## Try it as a judge
 
@@ -35,22 +41,28 @@ vertical mint card, Add to Apple Wallet and View card.
 2. On `/`, confirm the hero reads **Turn wallet dust into card money.**
    Press **Try the demo**. No wallet is required.
 3. The demo opens sample wallet `7xKp…9fQ2`. Confirm **Your card is
-   ready**, the mint virtual card ending 4821, Add to Apple Wallet and
-   View card.
+   ready**, the navy virtual card ending 4821, Add to Apple Wallet and
+   View card. The page says Apple Pay and Google Pay are for live Vibed
+   cards, not demo or mock. On a wide screen the card is landscape and
+   the page uses the desktop shell. On a phone the card stays vertical.
 4. Press **View card**. Confirm the Cards page: masked last 4, View,
    Freeze, Limit and Settings. View asks for confirmation before it
    reveals details. Freeze toggles. Limit stores a spend cap. Settings
    saves email and mobile.
-5. Open Dashboard. Confirm **Your dust** at $14.20, **Rent back**,
-   **Tokens found**, the dust table, and the dead bag marked
-   **No route, skipped on sweep**.
+5. Open Dashboard. Confirm **Your dust** at $14.20 labelled sample data,
+   **Tokens found** at 10, the dust table, and the dead bag marked
+   **No route, skipped on sweep**. The sample card balance is also
+   labelled sample data.
 6. Uncheck one token. The sweep button count drops with the selection.
    With nothing selected, the button stays disabled.
 7. Sweep. Confirm the quote sheet shows slippage and the skipped dead
    bag, then press **Sweep demo dust**. The jar or card balance updates.
    The demo does not ask a wallet to sign.
-8. Open Dust jar, Activity and Leaderboard. Confirm the jar reads
-   $14.20 of $50.00 and auto-sweep is on.
+8. Open Dust jar, Activity and Leaderboard. Confirm the jar starts at
+   $0.00 of $10.00 and auto-sweep is on. After the sample sweep, the
+   jar credit is the sample USDC, and auto-sweep loads the card because
+   $14.20 is at least the $10 threshold. Activity lines are sample data,
+   including a sample Corner market purchase.
 9. Connect Phantom, or another Solana wallet, on `/app`. Confirm the
    scan reads mainnet SPL and Token-2022 accounts and Jupiter prices.
    A signature is requested only after the quote sheet and a simulation.
@@ -62,9 +74,9 @@ That banner is the truth of the default run.
 
 ## Screenshots
 
-![DustCard landing page with the mint virtual card](docs/screenshots/landing.png)
+![DustCard landing page with the navy virtual card](docs/screenshots/landing.png)
 
-![Your card is ready, with the vertical mint card](docs/screenshots/card-ready.png)
+![Your card is ready on desktop, with the landscape navy card beside the actions](docs/screenshots/card-ready.png)
 
 ![Demo dashboard with dust, rent back and the sweep list](docs/screenshots/dashboard.png)
 
@@ -79,7 +91,9 @@ That banner is the truth of the default run.
 <img src="docs/screenshots/mobile-cards.png" alt="Cards page on mobile with the floating nav and Sweep button" width="360" />
 
 These screenshots are the demo UI: sample dust, a mock Vibed card ending
-4821, and a $4.20 Starbucks line. They are not a live card statement.
+4821, and a $4.20 sample Corner market purchase. The $14.20 figures are
+sample data. The card finish is midnight navy with an icy glow. The
+screenshots are not a live card statement.
 
 ## Live mainnet check
 
@@ -129,9 +143,10 @@ Migrations live in `migrations/`.
 
 From a checkout:
 
-1. `npm install && npm test`. Confirm the four unit tests pass: dust
-   flags, rent back, the load fee, and webhook signatures. No chain
-   call, no spend.
+1. `npm install && npm test`. Confirm all 17 unit tests pass: dust flags,
+   rent back, the load fee, jar math, quote handling, dead-bag skip,
+   sweep verification, old-signature rejection, auth nonce, replay
+   rejection, mock Vibed, and webhook HMAC. No chain spend.
 
 2. `npm run build`. Confirm the Next.js build finishes. With
    `DATABASE_URL` unset, migrate prints that there is nothing to do.
@@ -188,11 +203,17 @@ USDC stays in the user's wallet until a card load. In mock mode the
 load is recorded on the sandbox card. With a Vibed key, the server
 calls the Cards API.
 
-Sweeps smaller than the jar threshold stay in the dust jar. Auto-sweep
-loads the virtual card when the jar crosses $50, and never below
-Vibed's $10 first top-up or $9 later top-up.
+One sweep handles at most 12 tokens. A scan can find more; the rest wait
+for the next sweep. The demo sample finds 10 token accounts: 9 priced
+leftovers totaling $14.20 of sample dust, and 1 dead bag.
 
-The Card page shows the mint virtual card, masked last 4, and four
+Sweeps stay in the dust jar until the jar reaches $10, which is Vibed's
+first top-up minimum. Later top-ups need $9. Auto-sweep loads the
+virtual card at $10. A first live card at that minimum is about $20.10
+issue + $10.00 top-up + $0.10 load fee = $30.20, before network fees.
+The sample $14.20 card balance is demo data, not that total.
+
+The Card page shows the navy virtual card, masked last 4, and four
 actions: view details, freeze, limit, settings. View asks for
 confirmation, then calls the adapter. Freeze calls freeze or unfreeze.
 Vibed's published docs do not include a spend-limit endpoint, so Limit
@@ -211,7 +232,7 @@ flowchart TB
     App -->|unsigned swap and close txs| Wallet
     Wallet -->|signed txs| RPC
     App -->|USDC stays in the wallet until load| Jar["Dust jar"]
-    Jar -->|auto-sweep at $50| Adapter["Vibed adapter"]
+    Jar -->|auto-sweep at $10| Adapter["Vibed adapter"]
     Adapter -->|no key| Mock["Mock cards, mock balances"]
     Adapter -->|vbd_test or vbd_live| Vibed["Vibed Cards API"]
     Vibed -->|HMAC webhook| App
@@ -226,7 +247,8 @@ flowchart TB
 | Dust jar and activity | Per-wallet jar, auto-sweep, feed, leaderboard | `src/lib/store.ts` |
 | Webhooks | `X-Vibed-Signature` HMAC of the raw body | `src/app/api/webhooks/vibed` |
 | Screens | Landing, demo, dashboard, card-ready, Cards | `src/app/page.tsx`, `src/components/DustApp.tsx` |
-| Unit tests and CI | Dust, rent, fee, webhook signature, install and build | `tests/money.test.ts`, `.github/workflows/ci.yml` |
+| Sweep verification | On-chain signature, signer, USDC delta, rent, replay store | `src/lib/sweep-verify.ts`, `src/app/api/sweep` |
+| Unit tests and CI | Auth, sweep checks, quotes, Vibed mock, fees, install and build | `tests/`, `.github/workflows/ci.yml` |
 
 Vibed mode:
 
@@ -255,6 +277,14 @@ The browser never sees the key. Every Vibed POST sends an
 
 The wallet signs. DustCard builds or fetches transactions, simulates
 them, and records the result. No private key is stored.
+
+A live `/api/sweep` call does not trust the browser's USD figure. The
+server fetches each signature, rejects a failed, missing, or older than
+30 minutes transaction, checks that the session wallet signed it, and
+credits USDC from the wallet's pre/post USDC balances and rent from
+closed token accounts. A signature already recorded is rejected. Demo
+sweeps stay on sample data, ignore any client USD figure, and do not
+use chain signatures.
 
 A live wallet signs a challenge before the session is issued. The RPC
 proxy allowlists methods and requires that session. Card numbers are
@@ -324,7 +354,9 @@ src/lib/jupiter.ts            Jupiter price, quote and swap
 src/lib/vibed/                Cards API adapter and mock
 src/app/api/                  Session, scan, quotes, jar, card, webhooks
 migrations/                   Postgres schema
-tests/money.test.ts           Unit tests, no chain spend
+tests/                        Unit tests, no chain spend
+LICENSE                       MIT
+SECURITY.md                   Security notes
 docs/screenshots/             README screenshots
 docs/live-check.json          Read-only mainnet scan and Jupiter quotes
 assets/dustcard-logo.png      Dust mark and wordmark
@@ -344,8 +376,13 @@ assets/dustcard-logo.png      Dust mark and wordmark
 - **A live sweep needs a funded wallet.** The wallet must hold the dust,
   a little SOL for fees, and sign. The public RPC can rate-limit a large
   scan.
-- **Jupiter keyless quotes are paced.** The sweep cap is 12 tokens at a
-  time.
+- **Jupiter keyless quotes are paced.** One sweep handles at most 12
+  tokens. A larger scan is swept in batches.
+- **Vercel Analytics is not included.** This app is meant for Grok Build,
+  not a Vercel deployment, and those scripts expect Vercel's analytics
+  host. No third-party analytics script is loaded.
+- **Nigeria is a target market pending Vibed confirmation.** This build
+  does not claim card eligibility there.
 - **Spend limits are stored by DustCard.** They are not enforced by the
   Vibed Cards API, because that API does not document a limit endpoint.
 - **The 31 December 2026 mainnet check was read-only.** It scanned one

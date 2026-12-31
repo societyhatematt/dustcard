@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { isDust, rentSol, topupCharge } from "../src/lib/money.ts";
+import { firstCardTotal, isDust, jarReadyToLoad, rentSol, topupCharge } from "../src/lib/money.ts";
 
 test("dust flags small balances and dead bags", () => {
   assert.equal(isDust(0.84, true), true);
@@ -17,11 +16,18 @@ test("top-up fee defaults to a visible percent", () => {
   assert.deepEqual(topupCharge(50, 1), { amountUsd: 50, feeUsd: 0.5, chargedUsd: 50.5 });
 });
 
-test("webhook signatures must match the raw body", () => {
-  const body = "{\"id\":\"evt_1\"}";
-  const signature = createHmac("sha256", "test-secret").update(body).digest("hex");
-  const expected = createHmac("sha256", "test-secret").update(body).digest("hex");
-  const left = Buffer.from(expected);
-  const right = Buffer.from(signature);
-  assert.equal(left.length === right.length && timingSafeEqual(left, right), true);
+test("first card total adds issue price, top-up, and load fee", () => {
+  assert.deepEqual(firstCardTotal(10, 1), {
+    issueUsd: 20.1,
+    topupUsd: 10,
+    feeUsd: 0.1,
+    totalUsd: 30.2,
+  });
+});
+
+test("jar loads only when it clears the threshold and the card minimum", () => {
+  assert.equal(jarReadyToLoad(9.99, 10, 10), false);
+  assert.equal(jarReadyToLoad(10, 10, 10), true);
+  assert.equal(jarReadyToLoad(9.5, 10, 9), false);
+  assert.equal(jarReadyToLoad(10, 10, 9), true);
 });

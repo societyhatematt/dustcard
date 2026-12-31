@@ -1,31 +1,62 @@
+import { SWEEP_TOKEN_CAP } from "@/lib/config";
 import { fail, json, requireUser } from "@/lib/http";
-import { markDemoSwept, recordSweep } from "@/lib/store";
+import { scanWallet } from "@/lib/scan";
+import { sql } from "@/lib/db";
+import { claimSignatures, demoRentAlreadyCredited, markDemoSwept, recordSweep, releaseSignatures } from "@/lib/store";
+import { verifySweepOnChain } from "@/lib/sweep-verify";
+import { roundUsd } from "@/lib/money";
 
 export async function POST(request: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const body = (await request.json().catch(() => ({}))) as {
-    tokenCount?: number;
-    usd?: number;
-    rentSol?: number;
     signatures?: string[];
     mints?: string[];
   };
-  const tokenCount = Number(body.tokenCount ?? 0);
-  const usd = Number(body.usd ?? 0);
-  if (!Number.isFinite(tokenCount) || tokenCount < 1 || tokenCount > 12) return fail("Token count is invalid.");
-  if (!Number.isFinite(usd) || usd <= 0 || usd > 5000) return fail("Sweep amount is invalid.");
+
   try {
-    if (user.demo && body.mints?.length) await markDemoSwept(user.wallet, body.mints);
-    const result = await recordSweep({
-      wallet: user.wallet,
-      tokenCount,
-      usd,
-      rentSol: Number(body.rentSol ?? 0),
-      signatures: body.signatures ?? [],
-      demo: user.demo,
-    });
-    return json(result);
+    if (user.demo) {
+      const scan = await scanWallet(user.wallet, true);
+      const requested = [...new Set(body.mints ?? [])];
+      if (requested.length === 0) return fail("Select at least one token.");
+      if (requested.length > SWEEP_TOKEN_CAP) return fail(`Sweep at most ${SWEEP_TOKEN_CAP} tokens at a time.`);
+      const chosen = scan.tokens.filter((token) => requested.includes(token.mint) && token.dust && !token.dead && !token.empty);
+      if (chosen.length !== requested.length) return fail("Demo sweep can only use the sample dust still in the wallet.");
+      const already = await sql<{ mint: string }>("select mint from demo_swept where wallet = $1", [user.wallet]);
+      const swept = new Set(already.map((row) => row.mint));
+      if (chosen.some((token) => swept.has(token.mint))) return fail("Those sample tokens were already swept.");
+      const usd = roundUsd(chosen.reduce((sum, token) => sum + (token.usd ?? 0), 0));
+      if (usd <= 0) return fail("Sweep amount is invalid.");
+      const rentSol = (await demoRentAlreadyCredited(user.wallet)) ? 0 : scan.rentSol;
+      const result = await recordSweep({
+        wallet: user.wallet,
+        tokenCount: chosen.length,
+        usd,
+        rentSol,
+        signatures: [],
+        demo: true,
+      });
+      await markDemoSwept(user.wallet, chosen.map((token) => token.mint));
+      return json({ ...result, usd, rentSol, tokenCount: chosen.length, demo: true });
+    }
+
+    const signatures = body.signatures ?? [];
+    const verified = await verifySweepOnChain(user.wallet, signatures);
+    await claimSignatures(user.wallet, signatures);
+    try {
+      const result = await recordSweep({
+        wallet: user.wallet,
+        tokenCount: verified.tokenCount,
+        usd: verified.usd,
+        rentSol: verified.rentSol,
+        signatures,
+        demo: false,
+      });
+      return json({ ...result, usd: verified.usd, rentSol: verified.rentSol, tokenCount: verified.tokenCount, demo: false });
+    } catch (error) {
+      await releaseSignatures(signatures);
+      throw error;
+    }
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Sweep could not be recorded.", 400);
   }

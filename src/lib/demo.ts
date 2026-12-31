@@ -60,7 +60,7 @@ export function demoScan(): ScanResult {
   return {
     wallet: DEMO_WALLET,
     demo: true,
-    tokensFound: 23,
+    tokensFound: tokens.length,
     dustUsd: Math.round(dustUsd * 100) / 100,
     rentSol: rentSol(emptyAccounts, TOKEN_ACCOUNT_RENT_LAMPORTS),
     emptyAccounts,
@@ -73,7 +73,7 @@ export function demoScan(): ScanResult {
 }
 
 export const DEMO_ACTIVITY = [
-  { kind: "sweep", title: "Swept", detail: "12 tokens", amountUsd: 6.4, amountSol: null },
-  { kind: "rent", title: "Rent reclaimed", detail: null, amountUsd: null, amountSol: 0.018 },
-  { kind: "purchase", title: "Apple Pay", detail: "Starbucks", amountUsd: -4.2, amountSol: null },
+  { kind: "sweep", title: "Sample sweep", detail: "9 sample tokens", amountUsd: 14.2, amountSol: null },
+  { kind: "topup", title: "Sample card load", detail: "Sample data, not a live top-up", amountUsd: 14.2, amountSol: null },
+  { kind: "purchase", title: "Sample purchase", detail: "Corner market", amountUsd: -4.2, amountSol: null },
 ];
