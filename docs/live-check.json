@@ -1,0 +1,37 @@
+{
+  "checkedAt": "2026-12-31",
+  "note": "Read-only mainnet scan and Jupiter quotes. No transaction was signed and no funds moved.",
+  "scan": {
+    "wallet": "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg",
+    "rpc": "https://api.mainnet-beta.solana.com",
+    "splTokenAccounts": 8,
+    "token2022Accounts": 0,
+    "emptyAccounts": 1,
+    "rentSol": 0.00203928,
+    "priceApi": "https://api.jup.ag/price/v3",
+    "priceStatus": 200
+  },
+  "quotes": [
+    {
+      "api": "https://api.jup.ag/swap/v1/quote",
+      "status": 200,
+      "inputMint": "FS66v5XYtJAFo14LiPz5HT93EUMAHmYipCfQhLpU4ss8",
+      "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "inAmount": "29621167",
+      "outAmount": "1008",
+      "otherAmountThreshold": "1003",
+      "slippageBps": 50,
+      "route": ["Raydium", "Meteora DLMM", "ZeroFi"]
+    },
+    {
+      "api": "https://api.jup.ag/swap/v1/quote",
+      "status": 200,
+      "inputMint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "inAmount": "1000000",
+      "outAmount": "20",
+      "slippageBps": 50,
+      "route": ["Whirlpool"]
+    }
+  ]
+}
