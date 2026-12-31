@@ -1,7 +1,8 @@
-import { JAR_THRESHOLD_USD, topupFeePercent, vibedMode } from "@/lib/config";
+import { topupFeePercent, vibedMode } from "@/lib/config";
 import { json, requireUser } from "@/lib/http";
 import { getCard, listActivity } from "@/lib/store";
 import { sql } from "@/lib/db";
+import { jarPlan } from "@/lib/money";
 import type { UserRow } from "@/lib/store";
 
 export async function GET() {
@@ -11,12 +12,20 @@ export async function GET() {
   const user = users[0];
   const card = await getCard(session.wallet);
   const activity = await listActivity(session.wallet);
+  const feePercent = topupFeePercent();
+  const plan = jarPlan({
+    jarUsd: Number(user.jar_usd),
+    hasCard: Boolean(card?.first_topup_done),
+    feePercent,
+  });
   return json({
     wallet: session.wallet,
     demo: session.demo,
     mode: vibedMode(),
-    feePercent: topupFeePercent(),
-    jarThreshold: JAR_THRESHOLD_USD,
+    feePercent,
+    jarThreshold: plan.targetUsd,
+    jarPlan: plan,
+    walletAddAvailable: false,
     user: {
       email: user.email,
       phone: user.phone,

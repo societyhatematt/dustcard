@@ -4,13 +4,11 @@ import {
   DEMO_PHONE,
   DEMO_WALLET,
   FIRST_TOPUP_MIN_USD,
-  JAR_THRESHOLD_USD,
   LATER_TOPUP_MIN_USD,
   topupFeePercent,
 } from "./config";
 import { sql } from "./db";
-import { DEMO_ACTIVITY } from "./demo";
-import { jarReadyToLoad, roundUsd, topupCharge } from "./money";
+import { affordableTopup, firstCardTotal, roundUsd, topupCharge } from "./money";
 import { getVibed } from "./vibed/client";
 
 export type UserRow = {
@@ -59,27 +57,8 @@ export async function ensureUser(wallet: string, demo: boolean): Promise<UserRow
      on conflict (wallet) do nothing`,
     [wallet, demo, demo ? DEMO_EMAIL : null, demo ? DEMO_PHONE : null, demo ? "Demo wallet" : null],
   );
-  if (demo) await seedDemo(wallet);
   const rows = await sql<UserRow>("select * from users where wallet = $1", [wallet]);
   return rows[0];
-}
-
-async function seedDemo(wallet: string): Promise<void> {
-  const existing = await sql<{ id: string }>("select id from cards where wallet = $1", [wallet]);
-  if (existing.length > 0) return;
-  const cardId = "pp_mock_demo_4821";
-  await sql(
-    `insert into cards (id, wallet, client_ref, status, last4, expiry, balance_usd, activation_pending, frozen, first_topup_done, livemode, wallet_method)
-     values ($1, $2, $3, 'active', '4821', '12/29', 14.20, false, false, true, false, 'link')
-     on conflict (id) do nothing`,
-    [cardId, wallet, wallet],
-  );
-  await sql("update users set jar_usd = 0, auto_sweep = true, card_ready_seen = false, promo_dismissed = false where wallet = $1", [wallet]);
-  for (const item of DEMO_ACTIVITY) {
-    await addActivity(wallet, item.kind, item.title, item.detail, item.amountUsd, item.amountSol);
-  }
-  const vibed = getVibed();
-  await vibed.seedDemoCard?.(wallet, cardId);
 }
 
 export async function addActivity(
@@ -252,6 +231,17 @@ export async function claimJar(wallet: string, minimum: number): Promise<number 
   return Number(rows[0].claimed);
 }
 
+export async function debitJar(wallet: string, amount: number): Promise<boolean> {
+  const rows = await sql<{ jar_usd: string | number }>(
+    `update users
+     set jar_usd = jar_usd - $2, updated_at = now()
+     where wallet = $1 and jar_usd >= $2
+     returning jar_usd`,
+    [wallet, roundUsd(amount)],
+  );
+  return rows.length > 0;
+}
+
 export async function restoreJar(wallet: string, amount: number): Promise<void> {
   await sql(
     "update users set jar_usd = jar_usd + $2, updated_at = now() where wallet = $1",
@@ -278,23 +268,16 @@ export async function recordSweep(input: {
     await addActivity(input.wallet, "rent", "Rent reclaimed", null, null, input.rentSol);
   }
 
-  const jar = await creditJar(input.wallet, usd);
+  await creditJar(input.wallet, usd);
   let toppedUp = 0;
   let cardReady = false;
-  const card = await getCard(input.wallet);
-  const min = card?.first_topup_done ? LATER_TOPUP_MIN_USD : FIRST_TOPUP_MIN_USD;
 
-  if (user.auto_sweep && jarReadyToLoad(jar, JAR_THRESHOLD_USD, min)) {
-    const claimed = await claimJar(input.wallet, Math.max(JAR_THRESHOLD_USD, min));
-    if (claimed !== null) {
-      try {
-        const result = await loadCard(input.wallet, claimed, input.demo);
-        toppedUp = result.amountUsd;
-        cardReady = result.cardReady;
-      } catch (error) {
-        await restoreJar(input.wallet, claimed);
-        throw error;
-      }
+  if (user.auto_sweep) {
+    for (let step = 0; step < 4; step += 1) {
+      const loaded = await fundCardFromJar(input.wallet, input.demo);
+      if (!loaded) break;
+      toppedUp = roundUsd(toppedUp + loaded.amountUsd);
+      cardReady = cardReady || loaded.cardReady;
     }
   }
 
@@ -306,6 +289,63 @@ export async function recordSweep(input: {
     cardBalance: fresh ? Number(fresh.balance_usd) : null,
     cardReady,
   };
+}
+
+export async function fundCardFromJar(
+  wallet: string,
+  demo: boolean,
+): Promise<{ amountUsd: number; feeUsd: number; issueUsd: number; debitedUsd: number; status: string; cardReady: boolean } | null> {
+  const card = await getCard(wallet);
+  const feePercent = topupFeePercent();
+  const users = await sql<{ jar_usd: string | number }>("select jar_usd from users where wallet = $1", [wallet]);
+  const jar = Number(users[0]?.jar_usd ?? 0);
+
+  if (!card) {
+    const plan = firstCardTotal(FIRST_TOPUP_MIN_USD, feePercent);
+    if (jar < plan.totalUsd) return null;
+    if (!(await debitJar(wallet, plan.totalUsd))) return null;
+    try {
+      const loaded = await loadCard(wallet, plan.topupUsd, demo);
+      await addActivity(
+        wallet,
+        "issue",
+        "Card issued",
+        `Issue ${plan.issueUsd.toFixed(2)} + top-up ${plan.topupUsd.toFixed(2)} + fee ${plan.feeUsd.toFixed(2)}`,
+        plan.totalUsd,
+        null,
+      );
+      return { ...loaded, issueUsd: plan.issueUsd, debitedUsd: plan.totalUsd };
+    } catch (error) {
+      const issued = await getCard(wallet);
+      if (!issued) await restoreJar(wallet, plan.totalUsd);
+      else await restoreJar(wallet, roundUsd(plan.topupUsd + plan.feeUsd));
+      throw error;
+    }
+  }
+
+  if (!card.first_topup_done) {
+    const fee = topupCharge(FIRST_TOPUP_MIN_USD, feePercent);
+    if (jar < fee.chargedUsd) return null;
+    if (!(await debitJar(wallet, fee.chargedUsd))) return null;
+    try {
+      const loaded = await loadCard(wallet, fee.amountUsd, demo);
+      return { ...loaded, issueUsd: 0, debitedUsd: fee.chargedUsd };
+    } catch (error) {
+      await restoreJar(wallet, fee.chargedUsd);
+      throw error;
+    }
+  }
+
+  const plan = affordableTopup(jar, feePercent, LATER_TOPUP_MIN_USD);
+  if (!plan) return null;
+  if (!(await debitJar(wallet, plan.chargedUsd))) return null;
+  try {
+    const loaded = await loadCard(wallet, plan.amountUsd, demo);
+    return { ...loaded, issueUsd: 0, debitedUsd: plan.chargedUsd };
+  } catch (error) {
+    await restoreJar(wallet, plan.chargedUsd);
+    throw error;
+  }
 }
 
 export async function loadCard(

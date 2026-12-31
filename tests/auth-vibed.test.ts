@@ -22,6 +22,17 @@ test("wallet nonce verifies once and rejects a forged signature", async () => {
   assert.equal(await verifyChallenge(wallet.publicKey.toBase58(), forged), false);
 });
 
+test("an expired wallet nonce is rejected", async () => {
+  const wallet = Keypair.generate();
+  const challenge = await createChallenge(wallet.publicKey.toBase58());
+  await sql("update auth_challenges set expires_at = $2 where wallet = $1", [
+    wallet.publicKey.toBase58(),
+    new Date(Date.now() - 1000).toISOString(),
+  ]);
+  const signature = bs58.encode(nacl.sign.detached(new TextEncoder().encode(challenge.message), wallet.secretKey));
+  assert.equal(await verifyChallenge(wallet.publicKey.toBase58(), signature), false);
+});
+
 test("session token is stored hashed and can be read back", async () => {
   const wallet = Keypair.generate().publicKey.toBase58();
   const token = await createSession(wallet, false);

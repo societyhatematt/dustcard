@@ -4,7 +4,13 @@
 
 **Turn wallet dust into card money.**
 
-Live app: not published yet. The public URL will be added here after the Grok Build publish is confirmed.
+## Status
+
+- Live URL: not published yet. The public URL will be added here after the Grok Build publish is confirmed.
+- CI: [![CI](https://github.com/societyhatematt/dustcard/actions/workflows/ci.yml/badge.svg)](https://github.com/societyhatematt/dustcard/actions/workflows/ci.yml)
+- Real today: Solana mainnet scan, Jupiter prices and quotes, and the read-only mainnet check in `docs/live-check.json`.
+- Mock today: Vibed cards, card balances, and wallet-add. The demo wallet is sample data and does not sign a transaction.
+- Sandbox proof of card issue, top-up, and webhook will be added when Vibed's key arrives.
 
 Hackathon: https://vibed.cards/hackathon
 
@@ -32,38 +38,38 @@ Dashboard, Scan, Card, Dust jar, Leaderboard and Settings. Mobile uses a
 floating Home, Card, Dust and Activity bar, plus a separate round Sweep
 button. After the first card load, the app shows **Your card is ready**.
 Desktop lays that screen out wide inside the app shell, with a landscape
-card beside the title, Add to Apple Wallet and View card. Mobile keeps
-the vertical card and stacked buttons.
+card beside the title and View card. Demo and mock hide the wallet-add
+buttons and show that wallet add is available on live Vibed cards.
+Mobile keeps the vertical card and stacked buttons.
 
 ## Try it as a judge
 
 1. Clone this repo and run the quickstart below. Open the printed URL.
 2. On `/`, confirm the hero reads **Turn wallet dust into card money.**
    Press **Try the demo**. No wallet is required.
-3. The demo opens sample wallet `7xKp…9fQ2`. Confirm **Your card is
-   ready**, the navy virtual card ending 4821, Add to Apple Wallet and
-   View card. The page says Apple Pay and Google Pay are for live Vibed
-   cards, not demo or mock. On a wide screen the card is landscape and
-   the page uses the desktop shell. On a phone the card stays vertical.
-4. Press **View card**. Confirm the Cards page: masked last 4, View,
+3. The demo opens sample wallet `7xKp…9fQ2` with no card yet. Confirm
+   **Your dust** at $32.40 labelled sample data, **Tokens found** at 10,
+   the dust table, the dead bag marked **No route, skipped on sweep**,
+   and the jar at $0.00 of $30.20 with the first-card breakdown:
+   $20.10 issue, $10.00 top-up, and $0.10 partner fee.
+4. Uncheck one token. The sweep button count drops with the selection.
+   With nothing selected, the button stays disabled.
+5. Sweep. Confirm the quote sheet shows slippage and the skipped dead
+   bag, then press **Sweep demo dust**. The demo does not ask a wallet
+   to sign. Confirm **Your card is ready**, the navy virtual card ending
+   4821, sample balance $10.00, and View card. Wallet-add buttons stay
+   hidden. The page says wallet add is available on live Vibed cards.
+   On a wide screen the card is landscape and the page uses the desktop
+   shell. On a phone the card stays vertical.
+6. Press **View card**. Confirm the Cards page: masked last 4, View,
    Freeze, Limit and Settings. View asks for confirmation before it
    reveals details. Freeze toggles. Limit stores a spend cap. Settings
-   saves email and mobile.
-5. Open Dashboard. Confirm **Your dust** at $14.20 labelled sample data,
-   **Tokens found** at 10, the dust table, and the dead bag marked
-   **No route, skipped on sweep**. The sample card balance is also
-   labelled sample data.
-6. Uncheck one token. The sweep button count drops with the selection.
-   With nothing selected, the button stays disabled.
-7. Sweep. Confirm the quote sheet shows slippage and the skipped dead
-   bag, then press **Sweep demo dust**. The jar or card balance updates.
-   The demo does not ask a wallet to sign.
-8. Open Dust jar, Activity and Leaderboard. Confirm the jar starts at
-   $0.00 of $10.00 and auto-sweep is on. After the sample sweep, the
-   jar credit is the sample USDC, and auto-sweep loads the card because
-   $14.20 is at least the $10 threshold. Activity lines are sample data,
-   including a sample Corner market purchase.
-9. Connect Phantom, or another Solana wallet, on `/app`. Confirm the
+   saves email and mobile. The sample balance is $10.00.
+7. Open Dust jar, Activity and Leaderboard. After the sample sweep the
+   jar holds $2.20 of the $9.09 later top-up total, because $32.40
+   covered the $30.20 first card and left the rest. Auto-sweep is on.
+   Activity lines are sample data.
+8. Connect Phantom, or another Solana wallet, on `/app`. Confirm the
    scan reads mainnet SPL and Token-2022 accounts and Jupiter prices.
    A signature is requested only after the quote sheet and a simulation.
    Signing a live sweep spends the connected wallet's tokens and SOL
@@ -90,10 +96,11 @@ That banner is the truth of the default run.
 
 <img src="docs/screenshots/mobile-cards.png" alt="Cards page on mobile with the floating nav and Sweep button" width="360" />
 
-These screenshots are the demo UI: sample dust, a mock Vibed card ending
-4821, and a $4.20 sample Corner market purchase. The $14.20 figures are
-sample data. The card finish is midnight navy with an icy glow. The
-screenshots are not a live card statement.
+These screenshots are the demo UI. The dashboard is the sample wallet
+before a card exists: $32.40 of sample dust and a jar at $0.00 of
+$30.20. Card-ready and Cards show the mock card ending 4821 after that
+sample sweep, with a $10.00 sample balance. The card finish is midnight
+navy with an icy glow. The screenshots are not a live card statement.
 
 ## Live mainnet check
 
@@ -143,10 +150,11 @@ Migrations live in `migrations/`.
 
 From a checkout:
 
-1. `npm install && npm test`. Confirm all 19 unit tests pass: dust flags,
-   rent back, the load fee, jar math, quote handling, dead-bag skip,
-   sweep verification, old-signature rejection, auth nonce, replay
-   rejection, mock Vibed, and webhook HMAC. No chain spend.
+1. `npm install && npm test`. Confirm all 27 unit tests pass: dust flags,
+   rent back, the load fee, first-card and later top-up debit math,
+   quote handling, dead-bag skip, sweep verification, route checks for
+   forged, replayed, wrong-signer, and failed sweeps, auth nonce,
+   mock Vibed errors, and webhook HMAC. No chain spend.
 
 2. `npm run build`. Confirm the Next.js build finishes. With
    `DATABASE_URL` unset, migrate prints that there is nothing to do.
@@ -205,22 +213,27 @@ calls the Cards API.
 
 One sweep handles at most 12 tokens. A scan can find more; the rest wait
 for the next sweep. The demo sample finds 10 token accounts: 9 priced
-leftovers totaling $14.20 of sample dust, and 1 dead bag.
+leftovers totaling $32.40 of sample dust, and 1 dead bag.
 
-Sweeps stay in the dust jar until the jar reaches $10, which is Vibed's
-first top-up minimum. Later top-ups need $9. Auto-sweep loads the
-virtual card at $10. A first live card at that minimum is about $20.10
-issue + $10.00 top-up + $0.10 load fee = $30.20, before network fees.
-The sample $14.20 card balance is demo data, not that total.
+Before a card exists, the jar waits for the full first-card total.
+At the default 1% partner fee that is $20.10 issue + $10.00 first
+top-up + $0.10 fee = $30.20. The issue fee and the load fee are
+debited from the same jar balance as the card load. A smaller jar
+does not issue a card. After the card exists, later top-ups need $9
+plus the partner fee, $9.09 at 1%. The demo sweep of $32.40 issues
+the sample card, puts $10.00 on it, and leaves $2.20 in the jar.
+Those figures are sample data.
 
 The Card page shows the navy virtual card, masked last 4, and four
 actions: view details, freeze, limit, settings. View asks for
 confirmation, then calls the adapter. Freeze calls freeze or unfreeze.
 Vibed's published docs do not include a spend-limit endpoint, so Limit
 stores the user's cap in DustCard and shows the published caps:
-$10,000 per payment and $300,000 per month. Add to Apple Wallet asks
-the adapter for a wallet code. Mock mode returns `manual`, because
-there is no live wallet link.
+$10,000 per payment and $300,000 per month. Wallet-add buttons appear
+only when the real adapter returns a wallet link. Demo and mock hide
+those buttons and show that wallet add is available on live Vibed
+cards. Mock mode returns `manual`, because there is no live wallet
+link.
 
 ## Architecture
 
@@ -232,7 +245,7 @@ flowchart TB
     App -->|unsigned swap and close txs| Wallet
     Wallet -->|signed txs| RPC
     App -->|USDC stays in the wallet until load| Jar["Dust jar"]
-    Jar -->|auto-sweep at $10| Adapter["Vibed adapter"]
+    Jar -->|first card at $30.20, later top-up at $9.09| Adapter["Vibed adapter"]
     Adapter -->|no key| Mock["Mock cards, mock balances"]
     Adapter -->|vbd_test or vbd_live| Vibed["Vibed Cards API"]
     Vibed -->|HMAC webhook| App
@@ -267,8 +280,9 @@ The browser never sees the key. Every Vibed POST sends an
   quote them to USDC in one pass and keep the dead bags visible.
 - **Reclaim empty-account rent.** Empty token accounts are listed with
   the rent they return when closed.
-- **Hold small sweeps in a jar.** Amounts below the card top-up wait in
-  the dust jar. Auto-sweep loads the virtual card when the jar fills.
+- **Hold small sweeps in a jar.** Amounts below the first-card total, or
+  below the later top-up plus fee, wait in the dust jar. Auto-sweep
+  loads the virtual card when the jar covers that total.
 - **Spend from a virtual card.** After a load, the Cards page shows the
   masked card, freeze, a local spend cap, and wallet-add. With no Vibed
   key, that card is the mock.
@@ -382,8 +396,8 @@ assets/dustcard-logo.png      Dust mark and wordmark
 - **Vercel Analytics is not included.** This app is meant for Grok Build,
   not a Vercel deployment, and those scripts expect Vercel's analytics
   host. No third-party analytics script is loaded.
-- **Nigeria is a target market pending Vibed confirmation.** This build
-  does not claim card eligibility there.
+- **Card availability depends on Vibed's supported countries.** This
+  build does not publish a country list of its own.
 - **Spend limits are stored by DustCard.** They are not enforced by the
   Vibed Cards API, because that API does not document a limit endpoint.
 - **The 31 December 2026 mainnet check was read-only.** It scanned one

@@ -42,6 +42,15 @@ type AppState = {
   mode: string;
   feePercent: number;
   jarThreshold: number;
+  walletAddAvailable: boolean;
+  jarPlan: {
+    kind: "first-card" | "topup";
+    targetUsd: number;
+    issueUsd: number;
+    topupUsd: number;
+    feeUsd: number;
+    feePercent: number;
+  };
   user: {
     email: string | null;
     phone: string | null;
@@ -106,7 +115,16 @@ export function DustApp() {
 
   const refresh = useCallback(async () => {
     const next = await api<AppState>("/api/state");
-    setState(next);
+    setState((current) => ({
+      ...next,
+      walletAddAvailable: Boolean(
+        current?.walletAddAvailable
+        && current.card?.id
+        && current.card.id === next.card?.id
+        && !next.demo
+        && next.mode !== "mock",
+      ),
+    }));
     return next;
   }, []);
 
@@ -284,6 +302,15 @@ export function DustApp() {
   }
 
   useEffect(() => {
+    if (!state?.card || state.demo || state.mode === "mock") return;
+    api<{ status: string; wallet_link?: string }>("/api/card", { method: "POST", body: JSON.stringify({ action: "wallet" }) })
+      .then((result) => {
+        if (result.wallet_link) setState((current) => current ? { ...current, walletAddAvailable: true } : current);
+      })
+      .catch(() => undefined);
+  }, [state?.card?.id, state?.demo, state?.mode]);
+
+  useEffect(() => {
     if (view !== "card" || !state) return;
     api<{ transactions: { id: string; description: string; amount_usd: number; status: string }[] }>("/api/card")
       .then((card) => setTxs(card.transactions ?? []))
@@ -319,6 +346,7 @@ export function DustApp() {
             last4={state.card.last4}
             network={state.card.network}
             demo={state.demo}
+            walletAddAvailable={state.walletAddAvailable}
             onBack={() => setView("dashboard")}
             onView={() => { api("/api/settings", { method: "POST", body: JSON.stringify({ cardReadySeen: true }) }); openCard(); }}
             onWallet={() => setSheet("wallet")}
@@ -402,9 +430,10 @@ export function DustApp() {
             <div className="grid max-w-xl gap-4">
               <section className="panel p-6">
                 <h1 className="text-3xl font-semibold">Dust jar</h1>
-                <p className="mt-2 text-[#6b7280]">Sweeps below the top-up threshold wait here. Auto-sweep loads the virtual card when the jar reaches {formatUsd(state.jarThreshold)}.</p>
+                <p className="mt-2 text-[#6b7280]">{state.jarPlan.kind === "first-card" ? "The first card is issued only when the jar covers the issue price, the first top-up, and the partner fee." : "Later top-ups wait until the jar covers the $9 minimum plus the partner fee."}</p>
                 <div className="mt-6 text-4xl font-semibold">{formatUsd(state.user.jarUsd)} <span className="text-lg text-[#6b7280]">/ {formatUsd(state.jarThreshold)}</span></div>
                 <div className="mt-4 h-2 rounded-full bg-[#ecece8]"><div className="h-2 rounded-full bg-[#0f3d2e]" style={{ width: `${Math.min(100, (state.user.jarUsd / state.jarThreshold) * 100)}%` }} /></div>
+                <JarBreakdown plan={state.jarPlan} />
                 <p className="mt-3 text-sm text-[#6b7280]">{state.user.autoSweep ? "Auto-sweep is on." : "Auto-sweep is off. Turn it on from the Card page."}</p>
                 <button className="btn-forest mt-6 px-4 py-3" onClick={async () => { await api("/api/jar", { method: "POST", body: JSON.stringify({ action: "load" }) }); await refresh(); setView("ready"); }}>
                   Load jar onto virtual card
@@ -435,6 +464,7 @@ export function DustApp() {
 
           {ready && state.card && (
             <CardReadyDesktop
+              walletAddAvailable={state.walletAddAvailable}
               last4={state.card.last4}
               network={state.card.network}
               balanceUsd={state.card.balanceUsd}
@@ -562,6 +592,7 @@ function Dashboard(props: {
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(240px,0.8fr)]">
+        {props.state.card ? (
         <VirtualCard className="p-6">
           <div className="flex items-start justify-between">
             <div>
@@ -570,15 +601,19 @@ function Dashboard(props: {
             </div>
             <DustMark color="#e7f0f8" />
           </div>
-          <div className="mt-8 tracking-[0.18em] text-[#f4f8fc]">•••• {props.state.card?.last4 ?? "····"}</div>
+          <div className="mt-8 tracking-[0.18em] text-[#f4f8fc]">•••• {props.state.card.last4 ?? "····"}</div>
           <div className="mt-6 text-sm text-[#d5e4f2]">{props.state.demo ? "Sample balance" : "Balance"}</div>
           <div className="text-4xl font-semibold text-white">{formatUsd(props.cardBalance)}</div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button className="rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]" onClick={props.onCard}>Add to Apple Wallet</button>
-            <button className="rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]" onClick={props.onCard}>Add to Google Wallet</button>
-            <p className="basis-full text-xs text-[#d5e4f2]">Apple Pay and Google Pay work on live Vibed cards. Demo and mock cannot add a card.</p>
-          </div>
+          <WalletAdd state={props.state} onWallet={props.onCard} />
         </VirtualCard>
+        ) : (
+          <section className="panel p-6">
+            <h2 className="text-xl font-semibold">No virtual card yet</h2>
+            <p className="mt-3 text-sm text-[#6b7280]">The jar issues a card only after it reaches {formatUsd(props.state.jarThreshold)}. Sample sweeps stay in the jar until then.</p>
+            <div className="mt-4 text-3xl font-semibold">{formatUsd(props.state.user.jarUsd)} <span className="text-lg text-[#6b7280]">/ {formatUsd(props.state.jarThreshold)}</span></div>
+            <JarBreakdown plan={props.state.jarPlan} />
+          </section>
+        )}
         <div className="panel grid grid-cols-3 gap-3 p-5 lg:grid-cols-1">
           <Stat label="Your dust" value={formatUsd(props.scan?.dustUsd ?? 0)} hint={props.state.demo ? "sample data" : "in card money"} />
           <Stat label="Rent back" value={formatSol(props.scan?.rentSol ?? 0)} hint={props.state.demo ? "sample data" : undefined} />
@@ -629,6 +664,15 @@ function CardScreen(props: {
   onEnableSweep: () => void;
 }) {
   const card = props.state.card;
+  if (!card) {
+    return (
+      <section className="mx-auto max-w-xl">
+        <h1 className="text-4xl font-semibold tracking-[-0.04em]">Cards</h1>
+        <p className="mt-4 text-[#6b7280]">No virtual card yet. The jar issues one when it reaches {formatUsd(props.state.jarThreshold)}.</p>
+        <JarBreakdown plan={props.state.jarPlan} />
+      </section>
+    );
+  }
   return (
     <section className="mx-auto max-w-xl">
       <h1 className="text-4xl font-semibold tracking-[-0.04em]">Cards</h1>
@@ -656,11 +700,11 @@ function CardScreen(props: {
           </button>
         ))}
       </div>
-      <button className="mx-auto mt-5 block rounded-full bg-[#111] px-4 py-2 text-sm text-white" onClick={props.onWallet}>Add to Apple Wallet</button>
+      <WalletAdd state={props.state} onWallet={props.onWallet} dark />
       {!props.state.user.promoDismissed && (
         <div className="mt-5 flex items-start justify-between rounded-2xl bg-[#eef3f7] px-4 py-3 text-sm">
           {props.state.user.autoSweep ? (
-            <p>Dust jar is {formatUsd(props.state.user.jarUsd)} of {formatUsd(props.state.jarThreshold)}. Auto-sweep loads the virtual card when the jar fills.</p>
+            <p>Dust jar is {formatUsd(props.state.user.jarUsd)} of {formatUsd(props.state.jarThreshold)}. Auto-sweep loads the virtual card when the jar covers the next top-up and fee.</p>
           ) : (
             <button className="text-left" onClick={props.onEnableSweep}>Turn on auto-sweep to keep your card topped up</button>
           )}
@@ -689,6 +733,7 @@ function CardScreen(props: {
 }
 
 function CardReadyDesktop(props: {
+  walletAddAvailable: boolean;
   last4: string | null;
   network: string | null;
   balanceUsd: number;
@@ -743,7 +788,11 @@ function CardReadyDesktop(props: {
         <h1 className="mt-6 text-5xl font-semibold tracking-[-0.04em]">Your card is ready</h1>
         <p className="mt-4 text-lg text-[#6b7280]">Start using your virtual card now. Apple Pay and Google Pay are available on live Vibed cards, not in demo or mock.</p>
         <div className="mt-8 space-y-3">
-          <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
+          {props.walletAddAvailable ? (
+            <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
+          ) : (
+            <p className="text-sm text-[#6b7280]">Wallet add available on live Vibed cards.</p>
+          )}
           <button className="btn-soft w-full rounded-full py-3.5" onClick={props.onView}>View card</button>
         </div>
         <div className="mt-8">
@@ -765,7 +814,7 @@ function CardReadyDesktop(props: {
   );
 }
 
-function CardReady(props: { last4: string | null; network: string | null; demo: boolean; onBack: () => void; onView: () => void; onWallet: () => void }) {
+function CardReady(props: { last4: string | null; network: string | null; demo: boolean; walletAddAvailable: boolean; onBack: () => void; onView: () => void; onWallet: () => void }) {
   async function share() {
     const url = `${window.location.origin}/share`;
     const text = "I turned my dead bags into card money with DustCard.";
@@ -808,7 +857,11 @@ function CardReady(props: { last4: string | null; network: string | null; demo: 
         </div>
       </VirtualCard>
       <div className="mt-auto space-y-3 pt-10 md:mt-10">
-        <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
+        {props.walletAddAvailable ? (
+          <button className="btn-black w-full rounded-full py-3.5" onClick={props.onWallet}>Add to Apple Wallet</button>
+        ) : (
+          <p className="text-center text-sm text-[#6b7280]">Wallet add available on live Vibed cards.</p>
+        )}
         <button className="btn-soft w-full rounded-full py-3.5" onClick={props.onView}>View card</button>
       </div>
     </section>
@@ -831,6 +884,38 @@ function Sweeping({ count }: { count: number }) {
   );
 }
 
+function JarBreakdown({ plan }: { plan: AppState["jarPlan"] }) {
+  if (plan.kind === "first-card") {
+    return (
+      <ul className="mt-3 space-y-1 text-sm text-[#6b7280]">
+        <li>Card issue {formatUsd(plan.issueUsd)}</li>
+        <li>First top-up {formatUsd(plan.topupUsd)}</li>
+        <li>Partner fee {plan.feePercent}% · {formatUsd(plan.feeUsd)}</li>
+        <li>First card total {formatUsd(plan.targetUsd)}</li>
+      </ul>
+    );
+  }
+  return (
+    <ul className="mt-3 space-y-1 text-sm text-[#6b7280]">
+      <li>Next top-up minimum {formatUsd(plan.topupUsd)}</li>
+      <li>Partner fee {plan.feePercent}% · {formatUsd(plan.feeUsd)}</li>
+      <li>Jar needed {formatUsd(plan.targetUsd)}</li>
+    </ul>
+  );
+}
+
+function WalletAdd({ state, onWallet, dark = false }: { state: AppState; onWallet: () => void; dark?: boolean }) {
+  if (!state.walletAddAvailable) {
+    return <p className={`mt-4 text-xs ${dark ? "text-center text-[#6b7280]" : "text-[#d5e4f2]"}`}>Wallet add available on live Vibed cards.</p>;
+  }
+  return (
+    <div className="mt-5 flex flex-wrap gap-2">
+      <button className={dark ? "mx-auto mt-5 block rounded-full bg-[#111] px-4 py-2 text-sm text-white" : "rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]"} onClick={onWallet}>Add to Apple Wallet</button>
+      {!dark && <button className="rounded-lg bg-white/95 px-3 py-2 text-sm text-[#0a1624]" onClick={onWallet}>Add to Google Wallet</button>}
+    </div>
+  );
+}
+
 function JarCard({ state, onToggle }: { state: AppState; onToggle: (value: boolean) => void }) {
   return (
     <section className="panel p-5">
@@ -842,6 +927,7 @@ function JarCard({ state, onToggle }: { state: AppState; onToggle: (value: boole
         <div className="h-2 rounded-full bg-[#0f3d2e]" style={{ width: `${Math.min(100, (state.user.jarUsd / state.jarThreshold) * 100)}%` }} />
       </div>
       <div className="mt-2 text-right text-sm">{formatUsd(state.user.jarUsd)} / {formatUsd(state.jarThreshold)}</div>
+      <JarBreakdown plan={state.jarPlan} />
       <label className="mt-4 flex items-center justify-between text-sm">
         Auto-sweep enabled
         <input type="checkbox" checked={state.user.autoSweep} onChange={(e) => onToggle(e.target.checked)} />

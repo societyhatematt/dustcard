@@ -9,7 +9,7 @@ const faqs = [
   },
   {
     q: "What does the demo actually do?",
-    a: "The demo wallet is sample data. It does not sign a Solana transaction and it does not move funds. The $14.20 balance, the dust list, and the card ending 4821 are sample figures.",
+    a: "The demo wallet is sample data. It does not sign a Solana transaction and it does not move funds. The $32.40 dust total, the $10.00 card balance after the first load, and the card ending 4821 are sample figures.",
   },
   {
     q: "When is a leftover token skipped?",
@@ -24,8 +24,8 @@ const faqs = [
     a: "Apple Pay and Google Pay are available on live Vibed cards. Demo mode and mock mode cannot open a real wallet link.",
   },
   {
-    q: "Is Nigeria supported?",
-    a: "Nigeria is a target market pending Vibed confirmation. DustCard does not claim that cards can be issued there.",
+    q: "Where can the card be used?",
+    a: "Card availability depends on Vibed's supported countries. DustCard does not publish a country list of its own.",
   },
 ];
 
@@ -69,9 +69,9 @@ export default function LandingPage() {
             </div>
             <div className="mt-10 text-lg tracking-[0.2em] text-[#f4f8fc]">•••• 4821</div>
             <div className="mt-8 text-sm text-[#d5e4f2]">Sample balance</div>
-            <div className="text-4xl font-semibold text-white">$14.20</div>
+            <div className="text-4xl font-semibold text-white">$10.00</div>
           </VirtualCard>
-          <p className="mt-3 text-center text-sm text-[#6b7280]">Sample card and sample balance. Not a live Vibed card.</p>
+          <p className="mt-3 text-center text-sm text-[#6b7280]">Sample card after a $30.20 jar funds the first load. Not a live Vibed card.</p>
         </div>
       </section>
 
@@ -103,9 +103,10 @@ export default function LandingPage() {
         <article className="panel p-6">
           <h2 className="text-xl font-semibold">Dust jar</h2>
           <p className="mt-3 text-[#4b5563]">
-            Swept USDC waits in the jar until it reaches $10, the same figure as Vibed&apos;s
-            first top-up minimum. Later top-ups need $9. Auto-sweep loads the virtual card
-            when the jar reaches $10. Smaller amounts stay in the jar.
+            Before a card exists, the jar waits until it covers the first-card total:
+            $20.10 issue + $10.00 first top-up + the partner fee. At the default 1% fee
+            that total is $30.20. After the card exists, a later top-up needs $9 plus the
+            partner fee. Smaller amounts stay in the jar.
           </p>
         </article>
       </section>
@@ -118,17 +119,18 @@ export default function LandingPage() {
               <li>Partner load fee defaults to 1%, and can be set from 0 to 3.</li>
               <li>Vibed card issue is about $20.10. The live price is Vibed&apos;s pricing endpoint.</li>
               <li>First top-up minimum is $10. Later top-ups need $9.</li>
-              <li>The dust jar threshold is $10, matching that first top-up minimum.</li>
+              <li>The first jar trigger is $30.20 at the default 1% fee: $20.10 issue, $10.00 top-up, and $0.10 fee.</li>
+              <li>After the card exists, the jar trigger is $9 plus the partner fee, $9.09 at 1%.</li>
               <li>DustCard adds no swap fee. Jupiter and Solana network fees still apply.</li>
             </ul>
           </article>
           <article className="panel p-6">
             <h3 className="font-medium">Honest first-card total</h3>
             <p className="mt-3 text-[#4b5563]">
-              A first live card at the $10 minimum is $20.10 issue + $10.00 top-up + $0.10
-              load fee = <strong>$30.20</strong>, before Solana network fees. The $14.20 on
-              the sample card is demo data. It is not that first-card total, and it is not
-              a funded balance.
+              A first live card is $20.10 issue + $10.00 top-up + $0.10 partner fee =
+              <strong> $30.20</strong>, before Solana network fees. Those three amounts are
+              debited from the jar together. The $10.00 on the sample card is the top-up
+              that lands after that debit. It is sample data, not a live balance.
             </p>
           </article>
         </div>
@@ -138,16 +140,17 @@ export default function LandingPage() {
         <h2 className="text-3xl font-semibold tracking-[-0.03em]">When dust is worth sweeping</h2>
         <div className="panel mt-5 p-6 text-[#4b5563]">
           <p>
-            Sample wallet: 9 routed leftovers totaling $14.20, plus 1 dead bag, plus empty
+            Sample wallet: 9 routed leftovers totaling $32.40, plus 1 dead bag, plus empty
             accounts. That sample total is labelled sample data.
           </p>
           <ul className="mt-4 list-disc space-y-2 pl-5">
-            <li>The 9 routed tokens fit in one sweep, because the cap is 12. Quoted sample USDC is $14.20.</li>
+            <li>The 9 routed tokens fit in one sweep, because the cap is 12. Quoted sample USDC is $32.40.</li>
             <li>The dead bag has no route. It is skipped, not swapped.</li>
-            <li>$14.20 is above the $10 jar threshold, so auto-sweep can load the card after that sample sweep.</li>
-            <li>A $0.37 routed balance is worth including in the batch. Alone, it stays in the jar until the jar reaches $10.</li>
+            <li>$32.40 covers the $30.20 first-card total, so the sample sweep issues the card, puts $10.00 on it, and leaves $2.20 in the jar.</li>
+            <li>A $14.20 sweep stays in the jar. It is below the $30.20 first-card total, so no card is issued.</li>
+            <li>A $2.40 routed balance is worth including in the batch. Alone, it stays in the jar until the jar reaches $30.20.</li>
             <li>A wallet with 20 routed dust tokens sweeps 12 first. The other 8 wait for the next sweep.</li>
-            <li>If a sweep leaves the jar at $6, the card is not loaded. $6 is below the $10 minimum.</li>
+            <li>After the card exists, a jar at $6 is not loaded. $6 is below the $9.09 later top-up total at a 1% fee.</li>
           </ul>
         </div>
       </section>

@@ -5,7 +5,7 @@ export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280;
 export const DUST_USD_MAX = 5;
 /** One sweep quotes and swaps at most this many tokens. A larger selection waits for the next sweep. */
 export const SWEEP_TOKEN_CAP = 12;
-/** Jar loads the card at Vibed's first top-up minimum, so the jar never holds a load the card cannot take. */
+/** First top-up minimum. The first card also needs the issue price and the partner fee in the jar. */
 export const JAR_THRESHOLD_USD = 10;
 export const FIRST_TOPUP_MIN_USD = 10;
 export const LATER_TOPUP_MIN_USD = 9;

@@ -80,7 +80,7 @@ export async function mockIssue(input: {
     name: input.name,
     email: input.email,
     phone: input.phone,
-    last4: last4(number),
+    last4: input.client_ref === "7xKpDustCardDemo1111111111111119fQ2" ? "4821" : last4(number),
     expiry: "12/29",
     balance_usd: 0,
     frozen: false,

@@ -56,3 +56,63 @@ export function firstCardTotal(topupUsd: number, feePercent: number, issueUsd = 
 export function jarReadyToLoad(jarUsd: number, thresholdUsd: number, minimumUsd: number): boolean {
   return roundUsd(jarUsd) >= Math.max(thresholdUsd, minimumUsd);
 }
+
+export function laterTopupTotal(feePercent: number, minimumUsd = 9): {
+  topupUsd: number;
+  feeUsd: number;
+  totalUsd: number;
+} {
+  const fee = topupCharge(minimumUsd, feePercent);
+  return { topupUsd: fee.amountUsd, feeUsd: fee.feeUsd, totalUsd: fee.chargedUsd };
+}
+
+export function affordableTopup(jarUsd: number, feePercent: number, minimumUsd: number): {
+  amountUsd: number;
+  feeUsd: number;
+  chargedUsd: number;
+} | null {
+  const jar = roundUsd(jarUsd);
+  let amount = roundUsd(jar / (1 + feePercent / 100));
+  for (let step = 0; step < 8; step += 1) {
+    if (amount < minimumUsd) return null;
+    const charge = topupCharge(amount, feePercent);
+    if (charge.chargedUsd <= jar) return charge;
+    amount = roundUsd(amount - 0.01);
+  }
+  return null;
+}
+
+export function jarPlan(input: {
+  jarUsd: number;
+  hasCard: boolean;
+  feePercent: number;
+  issueUsd?: number;
+}): {
+  kind: "first-card" | "topup";
+  targetUsd: number;
+  issueUsd: number;
+  topupUsd: number;
+  feeUsd: number;
+  feePercent: number;
+} {
+  if (!input.hasCard) {
+    const first = firstCardTotal(10, input.feePercent, input.issueUsd ?? 20.1);
+    return {
+      kind: "first-card",
+      targetUsd: first.totalUsd,
+      issueUsd: first.issueUsd,
+      topupUsd: first.topupUsd,
+      feeUsd: first.feeUsd,
+      feePercent: input.feePercent,
+    };
+  }
+  const later = laterTopupTotal(input.feePercent, 9);
+  return {
+    kind: "topup",
+    targetUsd: later.totalUsd,
+    issueUsd: 0,
+    topupUsd: later.topupUsd,
+    feeUsd: later.feeUsd,
+    feePercent: input.feePercent,
+  };
+}
