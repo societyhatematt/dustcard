@@ -1,5 +1,5 @@
 import { fail, json, requireUser } from "@/lib/http";
-import { getCard, loadCard, saveCard } from "@/lib/store";
+import { getCard, saveCard } from "@/lib/store";
 import { getVibed } from "@/lib/vibed/client";
 import { sql } from "@/lib/db";
 
@@ -54,19 +54,9 @@ export async function POST(request: Request) {
     action?: string;
     confirm?: boolean;
     spendLimitUsd?: number | null;
-    amountUsd?: number;
   };
   const card = await getCard(session.wallet);
   const vibed = getVibed();
-
-  if (body.action === "issue") {
-    try {
-      const result = await loadCard(session.wallet, Math.max(10, Number(body.amountUsd ?? 10)), session.demo);
-      return json(result);
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : "Could not issue the virtual card.");
-    }
-  }
 
   if (!card) return fail("Issue a virtual card first.", 404, "CARD_NOT_FOUND");
 

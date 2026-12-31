@@ -54,7 +54,11 @@ export async function POST(request: Request) {
       });
       return json({ ...result, usd: verified.usd, rentSol: verified.rentSol, tokenCount: verified.tokenCount, demo: false });
     } catch (error) {
-      await releaseSignatures(signatures);
+      const recorded = await sql<{ id: string }>(
+        "select id from sweeps where wallet = $1 and signatures = $2::jsonb limit 1",
+        [user.wallet, JSON.stringify(signatures)],
+      );
+      if (recorded.length === 0) await releaseSignatures(signatures);
       throw error;
     }
   } catch (error) {

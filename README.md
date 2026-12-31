@@ -143,7 +143,7 @@ Migrations live in `migrations/`.
 
 From a checkout:
 
-1. `npm install && npm test`. Confirm all 17 unit tests pass: dust flags,
+1. `npm install && npm test`. Confirm all 19 unit tests pass: dust flags,
    rent back, the load fee, jar math, quote handling, dead-bag skip,
    sweep verification, old-signature rejection, auth nonce, replay
    rejection, mock Vibed, and webhook HMAC. No chain spend.
@@ -282,7 +282,8 @@ A live `/api/sweep` call does not trust the browser's USD figure. The
 server fetches each signature, rejects a failed, missing, or older than
 30 minutes transaction, checks that the session wallet signed it, and
 credits USDC from the wallet's pre/post USDC balances and rent from
-closed token accounts. A signature already recorded is rejected. Demo
+closed token accounts. A transaction that receives USDC without selling
+a dust token is rejected. A signature already recorded is rejected. Demo
 sweeps stay on sample data, ignore any client USD figure, and do not
 use chain signatures.
 

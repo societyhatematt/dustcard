@@ -225,6 +225,40 @@ export async function markDemoSwept(wallet: string, mints: string[]): Promise<vo
   }
 }
 
+export async function creditJar(wallet: string, usd: number): Promise<number> {
+  const rows = await sql<{ jar_usd: string | number }>(
+    "update users set jar_usd = jar_usd + $2, updated_at = now() where wallet = $1 returning jar_usd",
+    [wallet, roundUsd(usd)],
+  );
+  return Number(rows[0]?.jar_usd ?? 0);
+}
+
+export async function claimJar(wallet: string, minimum: number): Promise<number | null> {
+  const rows = await sql<{ claimed: string | number }>(
+    `with prev as (
+       select wallet, jar_usd
+       from users
+       where wallet = $1 and jar_usd >= $2
+       for update
+     )
+     update users
+     set jar_usd = 0, updated_at = now()
+     from prev
+     where users.wallet = prev.wallet
+     returning prev.jar_usd as claimed`,
+    [wallet, minimum],
+  );
+  if (!rows[0]) return null;
+  return Number(rows[0].claimed);
+}
+
+export async function restoreJar(wallet: string, amount: number): Promise<void> {
+  await sql(
+    "update users set jar_usd = jar_usd + $2, updated_at = now() where wallet = $1",
+    [wallet, roundUsd(amount)],
+  );
+}
+
 export async function recordSweep(input: {
   wallet: string;
   tokenCount: number;
@@ -244,24 +278,30 @@ export async function recordSweep(input: {
     await addActivity(input.wallet, "rent", "Rent reclaimed", null, null, input.rentSol);
   }
 
-  let jar = roundUsd(Number(user.jar_usd) + usd);
+  const jar = await creditJar(input.wallet, usd);
   let toppedUp = 0;
   let cardReady = false;
   const card = await getCard(input.wallet);
   const min = card?.first_topup_done ? LATER_TOPUP_MIN_USD : FIRST_TOPUP_MIN_USD;
 
   if (user.auto_sweep && jarReadyToLoad(jar, JAR_THRESHOLD_USD, min)) {
-    const load = roundUsd(jar);
-    const result = await loadCard(input.wallet, load, input.demo);
-    toppedUp = result.amountUsd;
-    jar = roundUsd(jar - toppedUp);
-    cardReady = result.cardReady;
+    const claimed = await claimJar(input.wallet, Math.max(JAR_THRESHOLD_USD, min));
+    if (claimed !== null) {
+      try {
+        const result = await loadCard(input.wallet, claimed, input.demo);
+        toppedUp = result.amountUsd;
+        cardReady = result.cardReady;
+      } catch (error) {
+        await restoreJar(input.wallet, claimed);
+        throw error;
+      }
+    }
   }
 
-  await sql("update users set jar_usd = $2, updated_at = now() where wallet = $1", [input.wallet, jar]);
+  const freshUser = await sql<{ jar_usd: string | number }>("select jar_usd from users where wallet = $1", [input.wallet]);
   const fresh = await getCard(input.wallet);
   return {
-    jarUsd: jar,
+    jarUsd: Number(freshUser[0]?.jar_usd ?? 0),
     toppedUp,
     cardBalance: fresh ? Number(fresh.balance_usd) : null,
     cardReady,

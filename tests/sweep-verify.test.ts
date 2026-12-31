@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Keypair, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
 import { USDC_MINT } from "../src/lib/config.ts";
 import {
+  assertSweepCredit,
   inspectSweepTransaction,
   signatureLooksValid,
   sweepIsRecent,
@@ -21,8 +22,9 @@ function tx(input: {
   usdcPost?: string;
   closeRent?: boolean;
   blockTime?: number | null;
+  soldDust?: boolean;
 }): VersionedTransactionResponse {
-  const preTokenBalances = [
+  const preTokenBalances = input.soldDust === false ? [] : [
     {
       accountIndex: 1,
       mint: dustMint,
@@ -110,6 +112,16 @@ test("replayed or malformed signatures are rejected before crediting", () => {
   assert.equal(signatureLooksValid("not-a-signature"), false);
   assert.equal(signatureLooksValid("0".repeat(64)), false);
   assert.equal(signatureLooksValid("1".repeat(64)), true);
+});
+
+test("a USDC increase with no dust sale is not credited", () => {
+  const verified = inspectSweepTransaction(
+    tx({ signer: wallet, usdcPre: "0", usdcPost: "1500000", soldDust: false }),
+    wallet.toBase58(),
+  );
+  assert.equal(verified.usd, 1.5);
+  assert.equal(verified.tokenCount, 0);
+  assert.throws(() => assertSweepCredit(verified), /did not sell any dust tokens/);
 });
 
 test("an old or undated sweep signature is not credited", () => {

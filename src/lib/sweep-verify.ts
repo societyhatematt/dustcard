@@ -129,11 +129,21 @@ export async function verifySweepOnChain(wallet: string, signatures: string[]): 
   for (const signature of signatures) {
     const tx = await fetchTransaction(connection, signature);
     const part = inspectSweepTransaction(tx, wallet);
+    if (part.usd > 0 && part.tokenCount <= 0) {
+      throw new Error("A credited sweep transaction must sell a dust token.");
+    }
     usd += part.usd;
     rentSol += part.rentSol;
     tokenCount += part.tokenCount;
   }
   usd = roundUsd(usd);
-  if (usd <= 0) throw new Error("No USDC from this wallet was found in those transactions.");
+  assertSweepCredit({ usd, rentSol, tokenCount });
   return { usd, rentSol, tokenCount };
+}
+
+export function assertSweepCredit(verified: VerifiedSweep): void {
+  if (verified.tokenCount <= 0) {
+    throw new Error("Those transactions did not sell any dust tokens.");
+  }
+  if (verified.usd <= 0) throw new Error("No USDC from this wallet was found in those transactions.");
 }
